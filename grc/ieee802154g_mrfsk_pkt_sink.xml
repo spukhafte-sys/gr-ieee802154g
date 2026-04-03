@@ -2,7 +2,7 @@
 <block>
   <name>MR-FSK Packet Sink</name>
   <key>ieee802154g_mrfsk_pkt_sink</key>
-  <category>ieee802154g</category>
+  <category>[IEEE802.15.4g]</category>
   <import>import ieee802154g</import>
   <make>ieee802154g.mrfsk_pkt_sink()</make>
 

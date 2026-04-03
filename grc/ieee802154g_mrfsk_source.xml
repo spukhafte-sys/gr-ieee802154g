@@ -1,7 +1,7 @@
 <block>
   <name>MR-FSK Packet Source</name>
   <key>ieee802154g_mrfsk_source</key>
-  <category>ieee802154g</category>
+  <category>[IEEE802.15.4g]</category>
   <import>import ieee802154g</import>
   <make>ieee802154g.mrfsk_source($num_iterations, $preamble_size, $fec_en, $dw, $crc_type_16, $payload_type, $psdu_len, $delay_bytes)</make>
   <param>

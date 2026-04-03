@@ -30,12 +30,13 @@ namespace gr {
     class mrfsk_source_impl : public mrfsk_source
     {
      private:
+        //boost::shared_ptr<gr::thread::thread> d_thread;
         typedef enum {
             STATE_INIT_DELAY,
             STATE_GENERATE_PACKET,
             STATE_SEND_PACKET,
             STATE_PAD,
-            STATE_DELAY_START,
+//            STATE_DELAY_START,
             STATE_DELAY,
             STATE_DONE,
             STATE_PN9_LFSR  // RF test
@@ -59,6 +60,7 @@ namespace gr {
         int encode_bit(uint8_t);
         uint8_t rf_bp;
         void pa_enable(bool en, int sent);
+        void tag_length(int len, int sent);
 
      public:
       mrfsk_source_impl(

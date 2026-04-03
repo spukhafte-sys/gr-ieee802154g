@@ -34,18 +34,33 @@ list(APPEND ieee802154g_sources
     preamble_detector_impl.cc
 )
 
+set(ieee802154g_sources "${ieee802154g_sources}" PARENT_SCOPE)
+if(NOT ieee802154g_sources)
+	MESSAGE(STATUS "No C++ sources... skipping lib/")
+	return()
+endif(NOT ieee802154g_sources)
+
 add_library(gnuradio-ieee802154g SHARED ${ieee802154g_sources})
-target_link_libraries(gnuradio-ieee802154g ${Boost_LIBRARIES} ${GNURADIO_RUNTIME_LIBRARIES})
+target_link_libraries(gnuradio-ieee802154g ${Boost_LIBRARIES} ${GNURADIO_ALL_LIBRARIES})
 set_target_properties(gnuradio-ieee802154g PROPERTIES DEFINE_SYMBOL "gnuradio_ieee802154g_EXPORTS")
+
+if(APPLE)
+    set_target_properties(gnuradio-ieee802154g PROPERTIES
+        INSTALL_NAME_DIR "${CMAKE_INSTALL_PREFIX}/lib"
+    )
+endif(APPLE)
 
 ########################################################################
 # Install built library files
 ########################################################################
-install(TARGETS gnuradio-ieee802154g
-    LIBRARY DESTINATION lib${LIB_SUFFIX} # .so/.dylib file
-    ARCHIVE DESTINATION lib${LIB_SUFFIX} # .lib file
-    RUNTIME DESTINATION bin              # .dll file
-)
+include(GrMiscUtils)
+GR_LIBRARY_FOO(gnuradio-ieee802154g RUNTIME_COMPONENT "ieee802154g_runtime" DEVEL_COMPONENT "ieee802154g_devel")
+
+#install(TARGETS gnuradio-ieee802154g
+#    LIBRARY DESTINATION lib${LIB_SUFFIX} # .so/.dylib file
+#    ARCHIVE DESTINATION lib${LIB_SUFFIX} # .lib file
+#    RUNTIME DESTINATION bin              # .dll file
+#)
 
 ########################################################################
 # Build and register unit test
@@ -70,3 +85,9 @@ target_link_libraries(
 )
 
 GR_ADD_TEST(test_ieee802154g test-ieee802154g)
+
+########################################################################
+# Print summary
+########################################################################
+message(STATUS "Using install prefix: ${CMAKE_INSTALL_PREFIX}")
+message(STATUS "Building for version: ${VERSION} / ${LIBVER}")

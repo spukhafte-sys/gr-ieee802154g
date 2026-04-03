@@ -163,6 +163,8 @@ namespace gr {
                         }
                     } // ...while (count < noutput_items)
                     break;
+                default:
+                    break;
             } // ...switch (d_state)
         } // ...while (count < noutput_items)
 

@@ -26,6 +26,9 @@ extern "C" {
 #define aMaxPHYPacketSize   2047        // section 9.2, table 70
 
 #define PHR_LENGTH  2   // two octets
+#define PAD_LENGTH  1
+#define FSK4  0  // For future enhancements
+
 typedef union { // as defined in section 18.1.1.3
     struct {
         uint16_t frame_length   : 11; // 10->0

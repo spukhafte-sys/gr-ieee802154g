@@ -86,7 +86,7 @@ namespace gr {
             }
         }
 
-        state = STATE_INIT_DELAY;
+        state = STATE_GENERATE_PACKET;
         delay_countdown = 50;   // radio sink device startup time?
     }
 
@@ -104,6 +104,7 @@ namespace gr {
     {
         int i, sent = 0;
         unsigned char *out = (unsigned char *) output_items[0];
+        int phr_psdu_len;
 
         for (i = 0; i < noutput_items; i++) {
             switch (state) {
@@ -112,7 +113,7 @@ namespace gr {
                         lfsr = 0x1ff;
                         out[i] = get_pn9_byte(&lfsr);
                         state = STATE_PN9_LFSR;
-                        pa_enable(true, sent);
+                        //pa_enable(true, sent);
                     } else {
                         /* perhaps the TX sink needs a few samples to start up? */
                         out[i] = 0xff;
@@ -124,34 +125,39 @@ namespace gr {
                     generate_packet();
                     rf_buf_sent = 0;
                     out[i] = rf_buf[rf_buf_sent++];
-                    pa_enable(true, sent);
+                    phr_psdu_len = PHR_LENGTH + psdu_size;
+                    tag_length((preamble_bytes +
+                               (FSK4 ? 4 : 2) +  // SFD_LENGTH
+                               (nrnsc ? (2*(phr_psdu_len + ((phr_psdu_len & 1) ? 1 : 2)))
+                                         : phr_psdu_len) +
+                               PAD_LENGTH +  // For burst shaper
+                               delay_total), sent);
                     state = STATE_SEND_PACKET;
                     break;
                 case STATE_SEND_PACKET:
                     out[i] = rf_buf[rf_buf_sent++];
-                    if (rf_buf_sent >= rf_buf_len)
+                    if (rf_buf_sent >= rf_buf_len) {
+                        delay_countdown = delay_total;
                         state = STATE_PAD;
+                    }
                     break;
                 case STATE_PAD:
-                    /* prevent corruption of last bit */
-                    out[i] = 0x00;
-                    state = STATE_DELAY_START;
-                    break;
-                case STATE_DELAY_START:
-                    out[i] = 0x00;
-                    pa_enable(false, sent);
-                    delay_countdown = delay_total;
-                    state = STATE_DELAY;
+                    /* give burst shaper something to munch on */
+                    out[i] = 0xaa;
                     state = STATE_DELAY;
                     break;
                 case STATE_DELAY:
-                    out[i] = 0x00;
-                    if (--delay_countdown <= 0) {
+                    //boost::this_thread::sleep(boost::posix_time::milliseconds(delay_total));
+                    if (delay_countdown == 0) {
                         if (--pkt_countdown == 0) {
                             state = STATE_DONE;
-                            return sent;
-                        } else
+                        } else {
                             state = STATE_GENERATE_PACKET;
+                        }
+                        return sent;
+                    } else {
+                        out[i] = 0x00;
+                        --delay_countdown;
                     }
                     break;
                 case STATE_DONE:
@@ -160,6 +166,7 @@ namespace gr {
                     out[i] = get_pn9_byte(&lfsr);
                     break;
             } // ..switch (state)
+
             sent++;
         } // ...for (i = 0; i < noutput_items; i++)
 
@@ -173,6 +180,15 @@ namespace gr {
         const uint64_t offset = this->nitems_written(0) + sent;
         pmt::pmt_t key = pmt::string_to_symbol("pa_ramp");
         pmt::pmt_t value = pmt::from_long( en ? 1 : 0 );
+        this->add_item_tag(0, offset, key, value);
+    }
+
+    void
+    mrfsk_source_impl::tag_length(int len, int sent)
+    {
+        const uint64_t offset = this->nitems_written(0) + sent;
+        pmt::pmt_t key = pmt::string_to_symbol("pdu_length");
+        pmt::pmt_t value = pmt::from_long(len);
         this->add_item_tag(0, offset, key, value);
     }
 
@@ -225,7 +241,7 @@ namespace gr {
         int i;
         uint16_t phr_psdu_buf_idx;
         uint8_t phr_psdu_buf[2050];
-        uint8_t *psdu_buf = &phr_psdu_buf[2];
+        uint8_t *psdu_buf = &phr_psdu_buf[2];  // [PHR_LENGTH]
         int psdu_buf_idx;
         uint8_t payload_incr_octet;
         uint16_t psdu_size_wo_crc;
@@ -297,16 +313,11 @@ namespace gr {
             psdu_buf[psdu_buf_idx++] = crc_32 & 0xff;
         }
 
-        if (phr.bits.DW) {
-            lfsr = 0x1ff;
-            for (i = 0; i < psdu_buf_idx; i++)
-                psdu_buf[i] ^= get_pn9_byte(&lfsr);
-        }
-
         phr_psdu_buf_idx = psdu_buf_idx + PHR_LENGTH;
 
         if (nrnsc) {
-            uint16_t rf_buf_len_start = rf_buf_len;
+            uint16_t rf_buf_len_start = rf_buf_len; // start of PHR_PSDU
+            uint16_t rf_buf_len_tail;
             M2 = 0;
             M1 = 0;
             M0 = 0;
@@ -327,6 +338,8 @@ namespace gr {
                     }
                 }
             }
+
+            rf_buf_len_tail = rf_buf_len;
 
             if (encode_bit(0)) {    // tail
                 fprintf(stderr, "encode_bit fail\n");
@@ -417,7 +430,20 @@ namespace gr {
                 }
             }
             interleave(&rf_buf[rf_buf_len-4]);
+
+            if (phr.bits.DW) {
+                lfsr = 0x1ff;
+                for (i = (rf_buf_len_start + 2*PHR_LENGTH); i < rf_buf_len; i++)
+                    rf_buf[i] ^= get_pn9_byte(&lfsr);
+            }
         } else {
+
+            if (phr.bits.DW) {
+                lfsr = 0x1ff;
+                for (i = 0; i < psdu_buf_idx; i++)
+                    psdu_buf[i] ^= get_pn9_byte(&lfsr);
+            }
+
             /* PHR and PSDU is sent as-is over the air */
             memcpy(rf_buf+rf_buf_len, phr_psdu_buf, phr_psdu_buf_idx);
             rf_buf_len += phr_psdu_buf_idx;

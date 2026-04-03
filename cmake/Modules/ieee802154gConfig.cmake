@@ -6,7 +6,7 @@ FIND_PATH(
     NAMES ieee802154g/api.h
     HINTS $ENV{IEEE802154G_DIR}/include
         ${PC_IEEE802154G_INCLUDEDIR}
-    PATHS ${CMAKE_INSTALL_PREEFIX}/include
+    PATHS ${CMAKE_INSTALL_PREFIX}/include
           /usr/local/include
           /usr/include
 )
